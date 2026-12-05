@@ -42,6 +42,22 @@ p{margin:0 0 14px}
 body.testing #app{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.testing #app input, body.testing #app textarea{-webkit-user-select:text;user-select:text}
 
+/* 1) Dynamic personal watermark layer (non-interactive, crisp SVG tile) */
+.wm-layer{position:fixed;inset:0;z-index:40;pointer-events:none;
+  background-repeat:repeat;background-position:0 0}
+
+/* 2) Instant privacy blur curtain on tab/window leave */
+body.testing.blurred #app{filter:blur(18px);pointer-events:none;transition:none !important}
+body.testing.blurred .wm-layer{opacity:.25}
+.privacy-veil{position:fixed;inset:0;z-index:80;background:rgba(47,42,33,.34);
+  display:flex;align-items:center;justify-content:center;padding:20px;
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.privacy-box{background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r);
+  padding:22px 26px;max-width:380px;width:100%;text-align:center;
+  box-shadow:0 12px 36px rgba(47,42,33,.22)}
+.privacy-box h3{margin:0 0 8px;color:var(--ink);text-transform:none;letter-spacing:0;font-size:20px}
+.privacy-box p{margin:0;color:var(--ink-soft);font-size:15.5px;line-height:1.5}
+
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
   min-height:52px;padding:14px 26px;border-radius:var(--r-sm);
@@ -84,6 +100,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 
 .instr{background:var(--accent-soft);border-radius:var(--r-sm);padding:13px 15px;
   font-size:15.5px;line-height:1.5;margin:0 0 18px;font-weight:520}
+.focus-hint{font-size:13.5px;line-height:1.45;color:var(--ink-soft);margin:-10px 0 14px}
 .passage{background:var(--surface2);border:1px solid var(--line);border-radius:var(--r-sm);
   padding:16px 17px;margin:0 0 18px}
 .passage h4{margin:0 0 4px;font-size:18px;letter-spacing:-.01em}
@@ -92,8 +109,15 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .passage p{margin:0 0 13px;font-size:16.5px;line-height:1.95}
 .passage p:last-child{margin:0}
 
-.q{border-top:1px solid var(--line);padding:16px 0 6px;margin:0}
-.q.first{border-top:0;padding-top:2px}
+/* 3) Focus Mode: inactive questions blurred until tapped/focused */
+.q{border-top:1px solid var(--line);padding:16px 10px 10px;margin:0 -10px;border-radius:var(--r-sm);
+   transition:filter .16s ease,opacity .16s ease,background-color .16s ease}
+.q.first{border-top:0;padding-top:8px}
+body.testing .q.q-dim{filter:blur(4.5px);opacity:.72;cursor:pointer}
+body.testing .q.q-dim:hover{opacity:.85}
+body.testing .q.q-dim .opt{pointer-events:none}
+body.testing .q.q-active{filter:none;opacity:1;background:rgba(255,255,255,.55)}
+
 .q-head{display:flex;gap:10px;align-items:baseline;margin:0 0 8px}
 .q-num{flex:0 0 auto;min-width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;
   background:var(--ink);color:#fff;border-radius:7px;font-size:13.5px;font-weight:700;padding:0 6px}
@@ -196,6 +220,17 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 
 <div id="app"></div>
 
+<!-- Персональный полупрозрачный водяной знак поверх теста -->
+<div id="wm-layer" class="wm-layer hidden" aria-hidden="true"></div>
+
+<!-- Мгновенная шторка при уходе со вкладки или переключении окна -->
+<div id="privacy-veil" class="privacy-veil hidden" aria-hidden="true">
+  <div class="privacy-box">
+    <h3>Test paused</h3>
+    <p>Return to this window to continue your test.</p>
+  </div>
+</div>
+
 <!-- Замените на имя вашего аудиофайла (должен лежать в той же папке рядом с index.html, регистр важен) -->
 <audio id="listening-audio" src="./audio.mp3" preload="metadata"></audio>
 
@@ -204,7 +239,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 
 <script>
 /* =====================================================================
-   UNIT TEST 3 (B2 Higher · Variant 1) — Web Engine v2.1
+   UNIT TEST 3 (B2 Higher · Variant 1) — Web Engine v2.1 + Visual Shield
    Self-contained single HTML file; zero external libraries or fonts.
    ===================================================================== */
 
@@ -270,6 +305,7 @@ var T = {
   blanks:function(n){return n+' item'+(n===1?' is':'s are')+' still blank.';},
   tabAway:'You have left the test page. Please stay on this page until you finish.',
   splitWarn:'Please keep this test window full-screen until you finish.',
+  focusHint:'Tap or click a question to bring it into focus.',
   play:'▶  Play the recording',
   playsLeft:function(n,of){return 'Plays left: '+n+' of '+of;},
   playing:'Playing…',
@@ -296,8 +332,8 @@ var T = {
 var DATA = [{"label":"Exercise 1 of 12","title":"Exercise 1","section":"Vocabulary","parts":[{"ex":1,"type":"lines","w":"w-l","shuffle":true,"instr":"Complete each sentence by adding a prefix to the word in capitals so that it fits the gap. You may need to change the form of the word.","items":[{"n":1,"t":"Although she was an {{}} driver, Maya handled the steep mountain road calmly.","cue":"EXPERIENCE"},{"n":2,"t":"Having waited in the terminal for four hours without any news, even the calmest travellers began to grow {{}}.","cue":"PATIENT"},{"n":3,"t":"The speed of the new magnetic-levitation train was almost {{}} to passengers used to older services.","cue":"BELIEVE"},{"n":4,"t":"Only if local councils {{}} with private rail firms will the regional transport system genuinely improve.","cue":"OPERATE"},{"n":5,"t":"Because the printed timetable contained an {{}} departure time, several commuters arrived at the station too late.","cue":"CORRECT"},{"n":6,"t":"Given the high cost of fuel, it seems {{}} that airlines will lower ticket prices this summer.","cue":"LIKELY"}]}]},{"label":"Exercise 2 of 12","title":"Exercise 2","section":"Vocabulary","parts":[{"ex":2,"type":"defs","shuffle":true,"instr":"Write the correct words and phrases from Unit 3 for the definitions. Use only the vocabulary of Unit 3 — synonyms are not accepted.","items":[{"n":1,"t":"a student who has already completed a first university degree and is studying for a higher qualification."},{"n":2,"t":"shaped like half of a circle."},{"n":3,"t":"a board or notice placed beside a street or motorway to give information, warnings or instructions to drivers."},{"n":4,"t":"to control a vehicle skilfully, or to deal with a difficult situation effectively."},{"n":5,"t":"a phrase used to introduce your own personal opinion on a topic."},{"n":6,"t":"the latest news or official information about delays, cancellations or road conditions affecting a journey."},{"n":7,"t":"an area or territory that has officially refused to use any form of atomic energy for domestic purposes."}]}]},{"label":"Exercise 3 of 12","title":"Exercise 3","section":"Vocabulary","parts":[{"ex":3,"type":"chips","shuffleBox":true,"instr":"Complete the dialogue with the words and phrases in the box. There are two extra items which you do not need to use.","gaps":["a","b","c","d","e","f","g"],"box":[{"id":"c1","t":"agree up to a point"},{"id":"c2","t":"commute"},{"id":"c3","t":"furthermore"},{"id":"c4","t":"lastly"},{"id":"c5","t":"off-peak"},{"id":"c6","t":"on the other hand"},{"id":"c7","t":"overpopulated"},{"id":"c8","t":"to begin with"},{"id":"c9","t":"unreliable"}],"turns":[["Chloe","So, Liam, do you think our city should ban private cars from the centre completely?"],["Liam","Well, I {{a}} — cutting down pollution and noise would definitely make the streets much nicer."],["Chloe","Exactly! {{b}}, fewer cars would make the roads far safer for children walking or cycling to school."],["Liam","That’s true. {{c}}, we have to think about elderly residents and people living in rural villages who have to {{d}} into town every morning."],["Chloe","Good point. So what should the council do first?"],["Liam","{{e}}, they should invest heavily in reliable electric buses and trams, and offer cheaper {{f}} tickets. {{g}}, once public transport is genuinely affordable, they can gradually restrict private vehicles."]]}]},{"label":"Exercise 4 of 12","title":"Exercise 4","section":"Grammar","parts":[{"ex":4,"type":"lines","w":"w-l","shuffle":true,"instr":"Complete the sentences with the correct form of will or be going to and the verbs in brackets.","items":[{"n":1,"t":"Look at the enormous queue of vehicles at the toll booth; we {{}} (not / reach) the port before noon."},{"n":2,"t":"‘Oh no, my suitcase handle has just snapped!’ ‘Don’t worry — I {{}} (carry) it to the platform for you.’"},{"n":3,"t":"I imagine driverless shuttles {{}} (replace) most short-distance city buses within the next thirty years."},{"n":4,"t":"Next Thursday {{}} (be) the fiftieth anniversary of the opening of the ferry terminal."},{"n":5,"t":"Having saved up all year, my cousins have finally decided that they {{}} (travel) across Japan by rail this summer."}]}]},{"label":"Exercise 5 of 12","title":"Exercise 5","section":"Grammar","parts":[{"ex":5,"type":"transform","w":"w-l","count":[2,5],"shuffle":true,"instr":"Complete the second sentence so that it has a similar meaning to the first sentence, using the word given. Do not change the word given. Use between two and five words.","items":[{"n":1,"p":"Maya and her brother have confirmed their train seats to Edinburgh for Friday morning.","kw":"TRAVELLING","t":"Maya and her brother {{}} Edinburgh by train on Friday morning."},{"n":2,"p":"The ferry will not leave the harbour before the fog clears completely.","kw":"UNTIL","t":"The ferry will not leave the harbour {{}} completely."},{"n":3,"p":"Engineers expect to finish building the new underground line before 2030.","kw":"FINISHED","t":"By 2030, engineers {{}} building the new underground line."},{"n":4,"p":"Our flight to Madrid is scheduled to leave at 6:45 tomorrow morning.","kw":"TAKES","t":"Our flight to Madrid {{}} 6:45 tomorrow morning."},{"n":5,"p":"Leo has decided to buy a folding electric bike next month.","kw":"GOING","t":"Leo {{}} a folding electric bike next month."},{"n":6,"p":"Our plane to Tokyo is in the air from 10 am to 10 pm tomorrow.","kw":"FLYING","t":"At midday tomorrow, we {{}} Tokyo."}]}]},{"label":"Exercise 6 of 12","title":"Exercise 6","section":"Grammar","parts":[{"ex":6,"type":"lines","w":"w-l","shuffle":true,"shuffleBox":true,"instr":"Complete the mini-dialogues with the correct future continuous, future perfect simple or future perfect continuous form of the verbs in the box. There are two extra verbs which you do not need to use.","box":["build","cancel","check","cycle","drive","repair","sail","visit","wait"],"items":[{"n":1,"rows":[["Eva","Isn’t your dad retiring from the bus company this October?"],["Ben","Yes! By the end of the month, he {{}} buses for thirty-five years."]]},{"n":2,"rows":[["Mia","Should I come to pick up my car from the garage at 2 pm?"],["Sam","Better make it 5 pm. By 2 pm, the mechanics still {{}} the brakes."]]},{"n":3,"rows":[["Zoe","Can I call you at 9 am tomorrow to discuss our itinerary?"],["Leo","I won’t have any signal at that exact time, we {{}} across the Channel on the ferry."]]},{"n":4,"rows":[["Ali","You’ve been touring Europe by train all month! How many countries {{a}} you {{b}} by the time you get home on Sunday?"],["Kat","Eight in total!"]]},{"n":5,"rows":[["Ivy","When does the new high-speed tramway open?"],["Dan","Next spring. By March, engineers {{}} all fourteen stations along the route."]]},{"n":6,"rows":[["Max","Our flight has just been pushed back by another two hours!"],["Lou","Seriously? By the time we finally take off, how long {{a}} we {{b}} in this departure lounge?"]]},{"n":7,"rows":[["Ana","{{a}} you still {{b}} along the river path at 6 pm tonight?"],["Tom","Yes, I don’t usually get back home until seven."]]}]}]},{"label":"Exercise 7 of 12","title":"Exercise 7","section":"Grammar","parts":[{"ex":7,"type":"lines","w":"w-l","shuffle":true,"instr":"Complete the sentences with the correct future form of the verbs in brackets. Use present simple, present continuous, will, be going to, future continuous, future perfect simple or future perfect continuous.","items":[{"n":1,"t":"As soon as the express train {{a}} (pull) into the station, I {{b}} (text) you our carriage number."},{"n":2,"t":"Look at those warning lights flashing on the dashboard — the engine {{}} (overheat) if you don’t stop!"},{"n":3,"t":"By the time our cargo ship docks in Rotterdam next Tuesday, the crew {{}} (cross) the ocean for nearly three weeks."},{"n":4,"t":"Everything is booked and paid for: tomorrow afternoon, we {{}} (meet) our tour guide outside the railway museum at two."},{"n":5,"t":"By the end of this decade, electric buses {{}} (replace) every diesel bus in the city centre."},{"n":6,"t":"According to the winter schedule, the last ferry to the island {{}} (leave) the harbour at 20:45 sharp."},{"n":7,"t":"Don’t phone Clara at 8:30 tomorrow morning — at that exact time, she {{}} (take) her practical driving test."}]}]},{"label":"Exercise 8 of 12","title":"Exercise 8","section":"Use of English","parts":[{"ex":8,"type":"cloze","instr":"Read the text below and think of the word that best fits each gap. Use only one word in each gap.","gaps":["a","b","c","d","e","f","g","h"],"title":"A car-free city by 2035","byline":"Daniel, 19, Manchester","paras":["For the past decade, commuters in my home city have complained about endless congestion, but major changes are finally on the way. Next year, the local council {{a}} overhaul the entire public transport system, connecting every tram line, suburban train and cycle path under a single digital timetable. City planners are confident that the project is {{b}} to transform the way residents move around every day.","At this time next spring, engineers will {{c}} testing silent electric trams along the busiest avenues. Even better, {{d}} soon as the new contactless readers open, passengers can pay a flat ticket price no matter how far they travel. Experts predict that within five years, thousands of daily drivers will {{e}} swapped their petrol cars for clean public transport.","{{f}} 2035, my dad will have {{g}} commuting into Manchester from the suburbs for thirty years, and he can’t wait to leave his car at home. He says he won’t sell his old saloon {{h}} the new tram line reaches his street, but after that he’ll happily travel by train every morning."]}]},{"label":"Exercises 9–10 of 12","title":"Exercises 9 and 10","section":"Listening","audio":true,"parts":[{"ex":9,"type":"tfn","instr":"Listen to an interview with an urban-planning researcher about future cities. Are the sentences True (T), False (F) or Not Mentioned (NM)?","opts":[{"id":"T","t":"T"},{"id":"F","t":"F"},{"id":"NM","t":"NM"}],"items":[{"n":1,"t":"Right now, cutting down the number of cars on the road is seen as an urgent priority."},{"n":2,"t":"In the future, buses are expected to run more frequently than overhead monorails."},{"n":3,"t":"As part of her research, the guest has already tried travelling in a self-driving vehicle."},{"n":4,"t":"It will probably take about a year before the researcher can give a clearer answer about working from home."},{"n":5,"t":"Computers and robots will eventually remove the need for human programmers altogether."},{"n":6,"t":"People working in healthcare are likely to earn higher salaries than those in hospitality."},{"n":7,"t":"Conventional office buildings are predicted to become far less common in the years ahead."}]},{"ex":10,"type":"lines","w":"w-l","count":[1,3],"instr":"Listen again and complete the sentences with a word or short phrase. Write one to three words in each gap.","items":[{"n":1,"t":"How residents move around is described as the key to a {{}}."},{"n":2,"t":"Instead of travelling by bus, city residents of the future may use {{}}."},{"n":3,"t":"Hiring a self-driving car via smartphone is compared to the way people currently book {{}}."},{"n":4,"t":"Robots and computers are expected to take over a lot more {{}} jobs."},{"n":5,"t":"In the future, there will be far less {{}} between home and the workplace."}]}]},{"label":"Exercise 11 of 12","title":"Exercise 11","section":"Reading","parts":[{"ex":11,"type":"tfn","instr":"Read the article about Utrecht. Are the sentences True (T), False (F) or Not Mentioned (NM)?","title":"Utrecht: the city built for two wheels","paras":["When visitors step out of Utrecht’s central railway station for the first time, they are often struck by what they do not hear. Instead of the constant roar of car engines and horns that dominates most European city centres, the soundtrack is the gentle hum of bicycle tyres and the occasional ring of a bell. Over the past two decades, this historic Dutch city has quietly redesigned its streets around people rather than private vehicles, and today more than half of all daily journeys into the centre are made by bike.","One of the most visible symbols of this transformation sits directly beneath the station square. Opened in 2019, the Stationsplein bicycle garage is the largest underground bike park in the world, with space for 12,500 bicycles across three bright, modern levels. Cyclists ride straight down wide ramps from the street, follow digital signs that show which aisles still have empty racks, and walk up to the train platforms in less than two minutes. Parking is completely free for the first twenty-four hours, and after that riders pay a small daily fee using their contactless public transport card.","Creating space for cyclists has also reshaped the city’s waterways. In the 1970s, planners filled in part of Utrecht’s medieval canal ring to build a twelve-lane motorway right through the heart of town. For decades, commuters drove along the noisy concrete road while pedestrians hurried past. Recently, however, the council took the bold decision to tear up the tarmac and restore the original water channel. Where thousands of cars once queued in traffic jams, locals now paddle kayaks in the summer and stroll along tree-lined footpaths.","Of course, not every resident can or wants to cycle in every season, so Utrecht has invested just as heavily in clean public transport. Electric buses run silently through narrow historic lanes, and a network of green-roofed bus shelters has been installed across the city. Each shelter is topped with hardy plants that collect rainwater, cool the street in hot weather, and provide food for bees and other insects.","Urban planners from around the world regularly travel to Utrecht to study how these changes were achieved. What surprises many of them is that the city did not simply ban cars overnight; instead, it made walking, cycling and taking the bus faster and more convenient than driving. As one local transport official puts it, ‘When the cleanest option is also the easiest option, people don’t feel forced to change — they actually enjoy it.’"],"opts":[{"id":"T","t":"T"},{"id":"F","t":"F"},{"id":"NM","t":"NM"}],"items":[{"n":1,"t":"Visitors arriving at Utrecht’s central station are usually surprised by how loud the traffic is."},{"n":2,"t":"More than fifty percent of daily trips into Utrecht’s city centre are currently made by bicycle."},{"n":3,"t":"The Stationsplein bicycle garage took nearly five years to construct."},{"n":4,"t":"Cyclists do not have to pay anything to leave their bikes in the underground garage for a single day."},{"n":5,"t":"The twelve-lane motorway built in the 1970s is still used by commuters today."},{"n":6,"t":"Electric buses in Utrecht are free for residents under the age of eighteen."},{"n":7,"t":"Foreign urban planners visit Utrecht to learn how the city transformed its transport system."}]}]},{"label":"Exercise 12 of 12","title":"Exercise 12","section":"Reading","parts":[{"ex":12,"type":"mcq","passageFrom":11,"instr":"Read the text again and choose the best answer (A, B, C or D).","items":[{"n":1,"t":"Inside the Stationsplein bicycle garage, digital signs help cyclists to …","opts":[{"id":"o1","t":"check the departure times of nearby trains."},{"id":"o2","t":"find out where free parking spaces are available."},{"id":"o3","t":"calculate how much their parking fee will be."},{"id":"o4","t":"locate the nearest bicycle repair shop."}]},{"n":2,"t":"What happened to the motorway that was built over part of Utrecht’s canal ring?","opts":[{"id":"o1","t":"It was widened to reduce traffic jams."},{"id":"o2","t":"It was turned into an underground tunnel for buses."},{"id":"o3","t":"It was closed to cars at weekends only."},{"id":"o4","t":"It was removed and replaced with the original waterway."}]},{"n":3,"t":"Which of these is NOT mentioned as a benefit of Utrecht’s green-roofed bus shelters?","opts":[{"id":"o1","t":"Generating solar electricity for street lights."},{"id":"o2","t":"Helping to keep streets cooler during warm weather."},{"id":"o3","t":"Collecting rainwater on top of the shelters."},{"id":"o4","t":"Supporting bees and other insects with food."}]},{"n":4,"t":"What surprises many visiting urban planners about Utrecht’s approach?","opts":[{"id":"o1","t":"The city banned all private cars from the centre immediately."},{"id":"o2","t":"The changes cost far less money than expected."},{"id":"o3","t":"Green transport was made more practical than driving rather than banning cars overnight."},{"id":"o4","t":"Most residents initially protested against the new cycle lanes."}]},{"n":5,"t":"According to the local transport official, people are happy to change their travel habits when …","opts":[{"id":"o1","t":"petrol prices become too expensive for ordinary families."},{"id":"o2","t":"the most environmentally friendly choice is also the most convenient one."},{"id":"o3","t":"the council introduces strict fines for drivers."},{"id":"o4","t":"they are rewarded with free public transport cards."}]}]}]}];
 
 /* 4. SALTED SHA-256 KEY HASHES (Irreversible; zero plaintext answers) - */
-var SALT = "u3v1-2357b67fd6b34ba7f8a30af1";
-var KEY_HASHES = {"1.1":{"h":["afa33b53e48070967e20cc32d28914de"]},"1.2":{"h":["5246bc8a2999e519946cc6c705874554"]},"1.3":{"h":["7a349a8376eb99c45bc4d453b8eaeac1"]},"1.4":{"h":["e4f9794a56edf00ddffa297a73f20692","01e50d863e622adcd866b68d400ada08"]},"1.5":{"h":["b2777dd732149061468fa9def2623102"]},"1.6":{"h":["c927845f487a45ddd762fedc43a3529c"]},"2.1":{"h":["b7c1c0d6d83792895f06cbb4c9e98ffa","850e67aa11dfb2342fd6f701b19c0d1f"],"art":1},"2.2":{"h":["ccac194a5b23f4e6b98e4ae331406399","6ab76a80e56dc76ee5cc3d39d7d43f94","572f21370a06a23b85fb2c901d083ca4"]},"2.3":{"h":["6d765a90868ff26a6682b9c7be2355e2","58c69497ba1db7de559e6b33e41a3596"],"art":1},"2.4":{"h":["0c5fa24a7c00ccef57ba27da77748141","6dd3f69d73af4727e39e1d905ea797f9"]},"2.5":{"h":["1c3c3231fd80b9446f9d32f64d220e57","5980c9403cbe54c769e78f942d9bdb79"]},"2.6":{"h":["0d6617f7a879c6f300d9e072d4f3ac07"],"art":1},"2.7":{"h":["33ecb9881c761d8cfd45c03b73548ec1","9de0d94895a6a3d9118946e81022a8ab"],"art":1},"3.a":{"k":"b0b58482f63b76aabab705cc71925e2b"},"3.b":{"k":"40a5c8a0c128799dbeb22e6a03e3aee4"},"3.c":{"k":"4bb16ce939c238795c5167507065594d"},"3.d":{"k":"74741eb13df93b627403506dcde64681"},"3.e":{"k":"01ac81bca492823f74b49f44e47d7b83"},"3.f":{"k":"d5075ed7918b06e4e9375a3f752f336e"},"3.g":{"k":"92c6f3dbf593581b361bdd7a92dd650f"},"4.1":{"h":["10260761500daadbc94113f0a763b551","9df9eb170d133ee6eba0742163b674d3","d3dc31659b149814ad84692f7545627a"]},"4.2":{"h":["41fc0aefef4533a1d243376cefcc0413","d696c940c912a08a8a5b9f16dbb79f30"]},"4.3":{"h":["38671ab277be4a2186f16ca1bc8c35df","7de7fcbde02c35cdb2be4312ea4fe6e0"]},"4.4":{"h":["2791074917200f19b122dff2b4e17d3b","19f09af378ce4da75eb4ee670889b56c"]},"4.5":{"h":["24ebf32e6e5513f5186a01d6cf65a46f","ad4d4e1d4212988a123369c7769ac467"]},"5.1":{"h":["5ea6c1579a79f11a2076b5f3e0a28c4c","b7ffe1a0ede95492df6660beb0cf1533"],"kw":"TRAVELLING","wc":[2,5]},"5.2":{"h":["d14436102eac30564122191db30df857"],"kw":"UNTIL","wc":[2,5]},"5.3":{"h":["56fae12635313a07d29614e161d5690b","153f5c31590dcbae4b914c7959892777"],"kw":"FINISHED","wc":[2,5]},"5.4":{"h":["e3ecd7f23d1ec00515b40dc0148eb87f"],"kw":"TAKES","wc":[2,5]},"5.5":{"h":["b90db74f37abb315998c1e7e49e00bc1","9b1b570d3c0b31525c06989bff96f01c"],"kw":"GOING","wc":[2,5]},"5.6":{"h":["1a6c09b37aaeed972db9b2d2bedf5491","8f5b1d158983827332a55b1ba73ccfd4"],"kw":"FLYING","wc":[2,5]},"6.1":{"h":["64dee0accc2847a12ad3f71320e4e50b","82587d186b85d4619910350748af1152"]},"6.2":{"h":["60506885aba6a6b75f7da60b2eae981d","9fb0bf4e9a0e80267e4b1b82ea674fbd"]},"6.3":{"h":["a4b355f26b2e0a253a346079ade68adf","7454aa55b97f88f22440164871faedd5"]},"6.4":{"ha":["f67d599fc00e319fe0453c5c876bf67f"],"hb":["177565c4c08ee190323df826958d9d1e"]},"6.5":{"h":["a8af172af7e11bcb449b95891938d35b","cbac9d1725a211ed677e40f5895aafe6"]},"6.6":{"ha":["c9b28dbd9cb01f476311bfae48ec2fe6"],"hb":["c96a96e24a8b33d24c41b11ae71e9346"]},"6.7":{"ha":["4811cda972f4b002542f6720528dc11e"],"hb":["11931ecc58d919f0238a1fe314090209"]},"7.1":{"ha":["26e6bd90835724f1b8ddc8e557425eb4"],"hb":["a06cb73bd72d2e4d7cb6858dd3f4bf60","5d70d7b96f4f92dca1dada02715d1f0b"]},"7.2":{"h":["708bbaf5e491c348c4d6caaca618d28c","c7391e804a9dd3acd61b7ed3a23380fd"]},"7.3":{"h":["c98e7023bdac68c3610a06ed0a578012","0ea07ce5bd40fb157fdaf127a74549f7"]},"7.4":{"h":["6241fe7904a7705bb760cbee462e874f","3af93e4845d0d3e815602e3ec1304e7d"]},"7.5":{"h":["570953197d1921f0bf6bf58708db94d4","f8e3f2d010d5543fc25d6b9ee0875c24"]},"7.6":{"h":["5288dc11d8e9a0f0205eacabfa814354"]},"7.7":{"h":["669cb4fe7d0d8b7fbfc1fbf32efa796f","80f840d9f87afd1553370ccfd81b46a4"]},"8.a":{"h":["119591579a5b730169c464c4b032eb11"]},"8.b":{"h":["d4a09a154767bce9a7634b447cec8576"]},"8.c":{"h":["586d209134a502296f983eb072f5740e"]},"8.d":{"h":["6bf4b2440ef5a2fd522c3e193a1b1adc"]},"8.e":{"h":["8a02162a9fe305466ae58a0e2606a3ab"]},"8.f":{"h":["9a298040b16ee15051bf9673f3b1f80e"]},"8.g":{"h":["5551e5a82c32e6d4038935041bc2e8f3"]},"8.h":{"h":["2ae70e52c21f9eb308b7e8b94b376c6d"]},"9.1":{"k":"5d852c000312a3d8411781445d2d3cb9"},"9.2":{"k":"9d3330cdfd627ee5f97699780227608b"},"9.3":{"k":"5acc33b2541827aa052522455c298092"},"9.4":{"k":"00dc5e94a731c5fb55a1dbf8da43f979"},"9.5":{"k":"94218ce35f9dd500850bbafc921bb641"},"9.6":{"k":"4df6442841af35de259e9fdaf01ce85b"},"9.7":{"k":"830d2142f5c37d48746c605c5520951a"},"10.1":{"h":["fd266e0edfa4e9f0110e2f2de8f176f2"],"wc":[1,3]},"10.2":{"h":["24debf1aaa56fe7bfd76d77788bbd29e"],"wc":[1,3]},"10.3":{"h":["275149a78afb6d1c684c0ac5847b1340"],"wc":[1,3]},"10.4":{"h":["32845c6ea011e1db73dd62f7d4f8d9e0"],"wc":[1,3]},"10.5":{"h":["794ad1a8c783a0626bbaca4535684742"],"wc":[1,3]},"11.1":{"k":"48fc98e526e1872bac80cfbc8e6589ec"},"11.2":{"k":"ee7cc0f560d9a157490e1aa7a5b2cdbf"},"11.3":{"k":"53d7d16d683d034ef0680c4381eaa537"},"11.4":{"k":"235c896ecfc7a150ba1e0eda7e45b4cc"},"11.5":{"k":"97569a9b8fa98707cdfee8ed6960cada"},"11.6":{"k":"be9133c808216fafd80f95753291d824"},"11.7":{"k":"1754c49d28edaf77be2a4e09e3d08ad4"},"12.1":{"k":"da7c074bb2251543aab41fa6acbd122b"},"12.2":{"k":"ac7343e3baad70bc6843e1cf794aae54"},"12.3":{"k":"3745e0fdbd48f0d85b673b0168d163f6"},"12.4":{"k":"98ae750b7af123aeb9e1cf1645e6f366"},"12.5":{"k":"3efe883d4993df76121e796a212aa09f"}};
+var SALT = "u3v1-d60b01d3346c082f6745da74";
+var KEY_HASHES = {"1.1":{"h":["e7a105590f7a771a927ef782990ae124"]},"1.2":{"h":["2654f8f8d3c7e59cecceb5437e3cf493"]},"1.3":{"h":["c54f29952ca34514262ce414fc1d01ff"]},"1.4":{"h":["3d14ed270aa17ebe70fabc2321ac09ea","afb115da8ce9396a828697b2466c27ff"]},"1.5":{"h":["648e73626455cdf19bbcfa13d8625330"]},"1.6":{"h":["458b02bd9914a04a399551f0e03ba794"]},"2.1":{"h":["3ed3e3e3f12e5100e3e1eb669955e23b","1cddd07a89a7d1c0a4999013738d92a1"],"art":1},"2.2":{"h":["a40a2f733a6eae965a220589999b3a31","0f4332af3b30fd3d1cf8e9d49a66328a","5eaf4ec7003de65f37d62eb949592233"]},"2.3":{"h":["04656e2ea3fa56783a4760e223ac02cc","cccab898b00c0b9e422ecac3b927fd5f"],"art":1},"2.4":{"h":["802ab81c62f3688dce669519263089cd","a0507cd5f4ae7424e0390ad40fc855da"]},"2.5":{"h":["01197d7379350cf5321c64999e6ae2c0","442002e55485c0ebe4723eb4b3eaa02e"]},"2.6":{"h":["155c7e58e8e2c4306ad7dbcafd496d74"],"art":1},"2.7":{"h":["00cce8f5ab156b7bbe08004c64d26c52","1682a07b512744df86e35120a60da5b1"],"art":1},"3.a":{"k":"656c523a86269835042d89d0815e8749"},"3.b":{"k":"0742da611b1c1524c6fae1870b822fc3"},"3.c":{"k":"9860ebd2df83d1c83e083d7553541938"},"3.d":{"k":"19eeb8cc3be0fc6eff2921ae7d8bf1a6"},"3.e":{"k":"dbf6e9461e2c0e1ec0be4af0e43656c4"},"3.f":{"k":"df8513a9bfb5452fd22dd2a86f7d319d"},"3.g":{"k":"29ed5bfa09b7e3da63be7a4dc8457142"},"4.1":{"h":["ffcef52306a22e8d8a5ef5f5a4d7b184","b89f02f8c43a9e5f9537c1e999fa6343","2eddba2ac7bceb59953811c5686bfdb9"]},"4.2":{"h":["95220285f55df56f0cb69bb6efe5d2ea","c278dcc21703cdbc763bb40cba52cbc1"]},"4.3":{"h":["863b199f4746329576ca5a07992b80ed","587234b743df7fbc795187cb7ebb2ed6"]},"4.4":{"h":["c300889010eb46ac08a8610927da3442","a7514ce58048a32283d2619db0835ece"]},"4.5":{"h":["9af59ae7ffc236e719703e1c0e51f0bd","907f0f3f63c38034595731faaf4f764c"]},"5.1":{"h":["e3194ce30a9584bb1d736fe85c25b6c2","89abe66a8c441329e8e0ae96e44f4b5d"],"kw":"TRAVELLING","wc":[2,5]},"5.2":{"h":["2e2fb74c8b5a5a54ce691448bebd800e"],"kw":"UNTIL","wc":[2,5]},"5.3":{"h":["d004bc8d60de8544cdb714e4a52bea14","0c21a35fb9310a93c4bd6a9a24af5870"],"kw":"FINISHED","wc":[2,5]},"5.4":{"h":["9f1aca78c03cfe8a129689e377699629"],"kw":"TAKES","wc":[2,5]},"5.5":{"h":["6b699039ca97457b6f870158125ec782","8c8d70db07bde4c27f8736506b44b7be"],"kw":"GOING","wc":[2,5]},"5.6":{"h":["64c2130c6727699036d2582f85a49287","cac68908da000b45333c3ed1f42be0fe"],"kw":"FLYING","wc":[2,5]},"6.1":{"h":["8b2dd07f368842ffed78cc90b50be07b","53f6017c6c79f2fdabe00ad7b025f017"]},"6.2":{"h":["9629b425b479a7e6cd7bd2b9d44714d9","60ede03c838f911ab3f92f3878e18b74"]},"6.3":{"h":["af7454a4ddb10e53d0a647dc7dd77d92","5a4a699ee29b4e2cf8506b4b901fb64e"]},"6.4":{"ha":["f44c9d356bcc8f7ee963782017db7966"],"hb":["d1213d470709f4231bcd5d0560649e00"]},"6.5":{"h":["3bf1547ec1630f1ab9a3ff3672e22286","5d770cbe7e9d6bf20a253f961a13688b"]},"6.6":{"ha":["8f20b651df99bafc460d64d60aab88ac"],"hb":["2d14d340d43d9d0d4b24bb9b1ab87dc8"]},"6.7":{"ha":["e463134fed415539f27a02385829f4db"],"hb":["75c8daeea28ba5008e99e2a51e2db711"]},"7.1":{"ha":["3f349ee76a23dd5408cc89417cb89ff1"],"hb":["a473790078ce773c4d3125a29bbd8bee","3a49f75924d54cc53abec9e117efde14"]},"7.2":{"h":["bac26f725aabf8fcc31f640a3e85e9b5","d16249c47fb107c0ba2e6499f328b7e9"]},"7.3":{"h":["f53d0bd87ce9acf9b0681b8b60a687b5","3941c8bd743d7d67eb1098c5b7200d7b"]},"7.4":{"h":["e0841d0d8a605ea26180dbcdf4fd1006","683729fe997835a1e476b8e03ea876d7"]},"7.5":{"h":["b073ff29ba6fd81db0acb466d7717a61","1df09b0c42268d6a4ff195655109e789"]},"7.6":{"h":["d196ca02430d1be3954c088012e66426"]},"7.7":{"h":["d201676c6ce26f5a82244bfef9d4d93e","000cb803c80abde56dcb145ad8863e08"]},"8.a":{"h":["4fbba6e87bcc1ddd65f60b049f643768"]},"8.b":{"h":["ee94410f6f418b79b14dd41217541aa9"]},"8.c":{"h":["0d26f86e6abb0344b0b1318dff58e2d7"]},"8.d":{"h":["ec78b93219b0fd7118bbd5dce952ab88"]},"8.e":{"h":["7a74aab3e5a034cba911797c2d0240be"]},"8.f":{"h":["cf9cf6385c5562987a93edd1bc24e6d3"]},"8.g":{"h":["9d752282caf1213c83285b0297416f64"]},"8.h":{"h":["7e521adf79009ebf5ef29d3698548691"]},"9.1":{"k":"d3b55f62f10e2a46f4e289eb1e892020"},"9.2":{"k":"3a1f7d79616806b33fa65bf0af7cef3f"},"9.3":{"k":"7da1794920d7eb6a25124870dd2e5cb1"},"9.4":{"k":"7b946e5e5dafc208d687713e2c6601e8"},"9.5":{"k":"b80772ca777b1fbc85f2fbd36cf46462"},"9.6":{"k":"ad34087a5c1d7c88de4b7d058a3c4423"},"9.7":{"k":"6fc513f685118c711ab4378fd1e51d01"},"10.1":{"h":["c6e8c4aeadca0e468116bbc62a214370"],"wc":[1,3]},"10.2":{"h":["bc12b6b732ee752f782f0570ad497fcb"],"wc":[1,3]},"10.3":{"h":["433341cb3bef3d840d5d67413e5bc82d"],"wc":[1,3]},"10.4":{"h":["5d00ec94b7a8e3618e90aa18b0e7c0cb"],"wc":[1,3]},"10.5":{"h":["e482c31aab9fc23e67ab1c2e561c069b"],"wc":[1,3]},"11.1":{"k":"f6241f3b6f13e0c3c4a52202b9eb4eb1"},"11.2":{"k":"ff702b792952ba03c99c455b7759340d"},"11.3":{"k":"7affd3e0b021db3405d3c11096cded69"},"11.4":{"k":"a04b2b3e566391f9996340db2b76a542"},"11.5":{"k":"784c9625e159c81ddb336a5ae3a11cf5"},"11.6":{"k":"404df9c7689450ce5df99190921d3410"},"11.7":{"k":"27aa1765435a4ac4c73b93beca6dd487"},"12.1":{"k":"b258ad7d0b41b573b08e40240afc7eef"},"12.2":{"k":"06dfe7291a926a9e459a6f32d69b1970"},"12.3":{"k":"08544c8e2446e2008423ad83d15c466a"},"12.4":{"k":"5d143429fb2cf86f41bf669ed8055781"},"12.5":{"k":"7a17cbe1677c63b58e0011f670803532"}};
 
 /* Pure synchronous SHA-256 (works offline and over file://) */
 function sha256(str){
@@ -437,6 +473,43 @@ function partByEx(ex){
 function byId(list, id){ for (var i=0;i<list.length;i++) if (list[i].id === id) return list[i]; return null; }
 function byNum(list, n){ for (var i=0;i<list.length;i++) if (String(list[i].n) === String(n)) return list[i]; return null; }
 
+/* Dynamic personal watermark (SVG data URI with Student Name + Group + Attempt #) */
+function updateWatermark(){
+  var wm = el('wm-layer');
+  if (!wm) return;
+  if (!testOn() || !S.student || !S.student.first){
+    wm.classList.add('hidden');
+    wm.style.backgroundImage = 'none';
+    return;
+  }
+  var rawLabel = (S.student.last + ' ' + S.student.first + ' · ' + S.student.group + ' · #' + (S.sess || 1)).trim();
+  if (rawLabel.length > 42) rawLabel = rawLabel.slice(0, 42);
+  var lbl = esc(rawLabel);
+  var svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="340" height="220" viewBox="0 0 340 220">' +
+      '<g stroke="#2f2a21" stroke-opacity="0.032" stroke-width="1">' +
+        '<line x1="0" y1="220" x2="340" y2="0"/>' +
+        '<line x1="-170" y1="220" x2="170" y2="0"/>' +
+        '<line x1="170" y1="220" x2="510" y2="0"/>' +
+      '</g>' +
+      '<g fill="#2f2a21" fill-opacity="0.068" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Arial,sans-serif" font-size="13.5" font-weight="600">' +
+        '<text x="170" y="75" text-anchor="middle" transform="rotate(-26 170 75)">' + lbl + '</text>' +
+        '<text x="0" y="185" text-anchor="middle" transform="rotate(-26 0 185)">' + lbl + '</text>' +
+        '<text x="340" y="185" text-anchor="middle" transform="rotate(-26 340 185)">' + lbl + '</text>' +
+      '</g>' +
+    '</svg>';
+  wm.style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
+  wm.classList.remove('hidden');
+}
+
+/* Instant full-page privacy blur curtain */
+function setCurtain(on){
+  var v = el('privacy-veil');
+  var show = !!(on && testOn());
+  document.body.classList.toggle('blurred', show);
+  if (v) v.classList.toggle('hidden', !show);
+}
+
 /* Session-stable Fisher-Yates shuffle persisted in localStorage */
 function shuffleOrder(key, ids){
   if (S.orders[key] && S.orders[key].length === ids.length) return S.orders[key];
@@ -473,6 +546,8 @@ function recordScreenTime(){
 /* 8. START SCREEN ----------------------------------------------------- */
 function screenStart(){
   document.body.classList.remove('testing');
+  setCurtain(false);
+  updateWatermark();
   var rules = T.rules.map(function(r){ return '<li>'+r+'</li>'; }).join('');
   app(
   '<div class="wrap" style="padding-top:34px">'+
@@ -502,6 +577,7 @@ function screenStart(){
     S.screenEnteredAt = S.startedAt;
     S.idx = 0;
     save();
+    updateWatermark();
     startTimer();
     renderScreen();
     checkSplit();
@@ -545,7 +621,7 @@ function flash(msg){
   f.classList.remove('hidden');
 }
 
-/* 10. CROSS-PLATFORM ANTI-CHEAT v2.1 (with iPad Keyboard Fix) --------- */
+/* 10. CROSS-PLATFORM ANTI-CHEAT v2.1 (with iPad Keyboard Fix + Curtain) */
 var PRIMARY_TOUCH = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches && !window.matchMedia('(pointer: fine)').matches);
 
 var awayOpen = false, unloading = false;
@@ -565,12 +641,34 @@ function comeBack(){
   save();
   if (testOn()) flash(T.tabAway);
 }
-document.addEventListener('visibilitychange', function(){ document.hidden ? leave() : comeBack(); });
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden){
+    setCurtain(true);
+    leave();
+  } else {
+    setCurtain(false);
+    comeBack();
+  }
+});
 if (!PRIMARY_TOUCH){
-  window.addEventListener('blur', leave);
-  window.addEventListener('focus', function(){ if (!document.hidden) comeBack(); });
+  window.addEventListener('blur', function(){
+    if (testOn() && !unloading) setCurtain(true);
+    leave();
+  });
+  window.addEventListener('focus', function(){
+    if (!document.hidden){
+      setCurtain(false);
+      comeBack();
+    }
+  });
 }
-window.addEventListener('pageshow', function(){ unloading = false; });
+var pvEl = el('privacy-veil');
+if (pvEl){
+  pvEl.addEventListener('click', function(){
+    if (!document.hidden){ setCurtain(false); comeBack(); }
+  });
+}
+window.addEventListener('pageshow', function(){ unloading = false; if (!document.hidden) setCurtain(false); });
 window.addEventListener('pagehide', function(){
   unloading = true;
   if (testOn()){ recordScreenTime(); save(); }
@@ -711,9 +809,10 @@ function optButtons(key, opts, row){
       (row ? '' : '<span class="mark">'+letter(i)+'</span>')+'<span>'+esc(o.t)+'</span></button>';
   }).join('')+'</div>';
 }
-function qWrap(i, dispN, inner){
-  return '<div class="q'+(i===0?' first':'')+'"><div class="q-head"><span class="q-num">'+esc(dispN)+'</span>'+
-    '<span class="q-text">'+inner+'</span></div></div>';
+/* Options (if any) are nested inside .q so Focus Mode blurs/unblurs the whole item together */
+function qWrap(i, dispN, inner, extra){
+  return '<div class="q'+(i===0?' first':'')+'" tabindex="-1"><div class="q-head"><span class="q-num">'+esc(dispN)+'</span>'+
+    '<span class="q-text">'+inner+'</span></div>'+(extra||'')+'</div>';
 }
 function boxHTML(words, used){
   return '<div class="wordbox">'+words.map(function(w){
@@ -754,6 +853,7 @@ function partHTML(p, multi){
 
   if (p.type === 'lines'){
     if (p.box) h += boxHTML(orderedBox(p));
+    h += '<p class="focus-hint">'+esc(T.focusHint)+'</p>';
     var items = orderedItems(p);
     h += items.map(function(it, i){
       var base = p.ex+'.'+it.n, inner;
@@ -766,6 +866,7 @@ function partHTML(p, multi){
     }).join('');
   }
   else if (p.type === 'defs'){
+    h += '<p class="focus-hint">'+esc(T.focusHint)+'</p>';
     var items = orderedItems(p);
     h += items.map(function(it, i){
       var key = p.ex+'.'+it.n;
@@ -773,6 +874,7 @@ function partHTML(p, multi){
     }).join('');
   }
   else if (p.type === 'transform'){
+    h += '<p class="focus-hint">'+esc(T.focusHint)+'</p>';
     var items = orderedItems(p);
     h += items.map(function(it, i){
       var base = p.ex+'.'+it.n;
@@ -801,16 +903,18 @@ function partHTML(p, multi){
   }
   else if (p.type === 'tfn'){
     if (p.paras) h += passageHTML(p);
+    h += '<p class="focus-hint">'+esc(T.focusHint)+'</p>';
     h += p.items.map(function(it, i){
-      return qWrap(i, it.n, esc(it.t)) + optButtons(p.ex+'.'+it.n, p.opts, true);
+      return qWrap(i, it.n, esc(it.t), optButtons(p.ex+'.'+it.n, p.opts, true));
     }).join('');
   }
   else if (p.type === 'mcq'){
     if (p.passageFrom) h += passageHTML(partByEx(p.passageFrom));
+    h += '<p class="focus-hint">'+esc(T.focusHint)+'</p>';
     h += p.items.map(function(it, i){
       var key = p.ex+'.'+it.n, ord = shuffleOrder('opt_'+key, it.opts.map(function(o){ return o.id; }));
       var opts = ord.map(function(id){ return byId(it.opts, id); });
-      return qWrap(i, it.n, esc(it.t)) + optButtons(key, opts, false);
+      return qWrap(i, it.n, esc(it.t), optButtons(key, opts, false));
     }).join('');
   }
   return h;
@@ -830,8 +934,20 @@ function playerHTML(){
   '</div>';
 }
 
+var focusQIdx = 0;
+function applyFocusMode(qs, idx){
+  if (!qs || qs.length <= 1) return;
+  if (idx < 0 || idx >= qs.length) idx = 0;
+  focusQIdx = idx;
+  for (var i = 0; i < qs.length; i++){
+    qs[i].classList.toggle('q-active', i === idx);
+    qs[i].classList.toggle('q-dim', i !== idx);
+  }
+}
+
 function renderScreen(keepScroll){
   document.body.classList.add('testing');
+  updateWatermark();
   var sc = DATA[S.idx], last = (S.idx === DATA.length-1), y = window.scrollY;
   var multi = sc.parts.length > 1;
   var body = (sc.audio ? playerHTML() : '') + sc.parts.map(function(p){ return partHTML(p, multi); }).join('');
@@ -850,7 +966,7 @@ function renderScreen(keepScroll){
   '<div class="footbar"><div class="wrap">'+
     '<button class="btn" id="nav">'+esc(last ? T.finish : T.next)+'</button>'+
   '</div></div>');
-  if (!keepScroll) flashMsg = '';
+  if (!keepScroll){ flashMsg = ''; focusQIdx = 0; }
   wire(sc);
   el('nav').onclick = function(){ goNext(last); };
   tickTimer();
@@ -877,6 +993,18 @@ function paintCount(inp, range){
   }
 }
 function wire(sc){
+  var qs = Array.prototype.slice.call(document.querySelectorAll('#app .q'));
+  if (qs.length > 1){
+    applyFocusMode(qs, focusQIdx);
+    qs.forEach(function(qEl, idx){
+      qEl.addEventListener('click', function(){
+        if (qEl.classList.contains('q-dim')) applyFocusMode(qs, idx);
+      });
+      qEl.addEventListener('focusin', function(){
+        if (qEl.classList.contains('q-dim')) applyFocusMode(qs, idx);
+      });
+    });
+  }
   each('.opts[data-key] .opt', function(b){
     b.onclick = function(){
       var box = b.parentNode, key = box.getAttribute('data-key');
@@ -1302,6 +1430,8 @@ function submitAll(auto){
     save();
   }
   document.body.classList.remove('testing');
+  setCurtain(false);
+  updateWatermark();
   var pairs;
   try { pairs = payloadPairs(buildReport(score())); }
   catch(e){ console.error(e); submitting = false; app('<div class="wrap final"><p>'+esc(T.loadErr)+'</p></div>'); return; }
@@ -1358,6 +1488,8 @@ function screenFail(){
   el('rt').onclick = function(){ submitAll(S.finished.auto); };
 }
 function screenAlready(d){
+  setCurtain(false);
+  updateWatermark();
   app('<div class="wrap"><div class="card final" style="margin-top:34px">'+
     '<div class="tick stop">✓</div>'+
     '<h2>'+esc(T.alreadyTitle)+'</h2>'+
@@ -1387,7 +1519,7 @@ function screenAlready(d){
       S.reloads.push({t: prev, d: Math.max(0, now - prev)});
       S.screenEnteredAt = now;
       if (msLeft() <= 0){ submitAll(true); return; }
-      save(); startTimer(); renderScreen(); checkSplit(); return;
+      save(); updateWatermark(); startTimer(); renderScreen(); checkSplit(); return;
     }
     screenStart();
   } catch(e){
